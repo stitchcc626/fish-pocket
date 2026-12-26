@@ -127,6 +127,11 @@ private struct SettingsList: View {
                 .onAppear { telemetryOn = Telemetry.enabled }
             }
 
+            Section("终端与手机") {
+                NavigationLink { LinuxSandboxSettingsView() } label: { row("终端与沙箱", "terminal", LinuxSandboxStore.shared.shortStateLabel) }
+                NavigationLink { PhoneRunnerSettingsView() } label: { row("手机 Runner", "iphone.gen3.radiowaves.left.and.right", PhoneControlService.shared.stateLabel) }
+            }
+
             Section {
                 NavigationLink { AdvancedSettingsPage() } label: { row("高级", "wrench.and.screwdriver") }
                 NavigationLink { AboutPage(engineVersion: engineVersion) } label: { row("关于", "info.circle", aboutValue) }

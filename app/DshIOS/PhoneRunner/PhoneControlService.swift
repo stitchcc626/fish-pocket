@@ -385,3 +385,14 @@ final class PhoneControlService {
         try? diagnosticsText.write(to: diagnosticsFileURL, atomically: true, encoding: .utf8)
     }
 }
+
+extension PhoneControlService {
+    var stateLabel: String {
+        switch state {
+        case .checking: return phase.title
+        case .notInstalled: return "未安装 Runner"
+        case .stopped: return phase.title
+        case .running: return phase.title
+        }
+    }
+}

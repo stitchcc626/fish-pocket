@@ -109,7 +109,7 @@ struct LinuxSandboxSettingsView: View {
                     Image(systemName: "cpu").font(.title3).frame(width: 30)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(store.stateLabel).font(.body.weight(.semibold))
-                        Text(store.version).font(.caption).foregroundStyle(.secondary)
+                        Text(store.rootfsVersion).font(.caption).foregroundStyle(.secondary)
                         if case .preparing(let progress, let message) = store.phase {
                             ProgressView(value: progress)
                             Text(message).font(.caption2).foregroundStyle(.secondary)
@@ -126,7 +126,7 @@ struct LinuxSandboxSettingsView: View {
                 .padding(.vertical, 4)
 
                 LabeledContent("默认环境", value: store.preference.displayName)
-                LabeledContent("磁盘占用", value: store.formattedDiskUsage)
+                LabeledContent("磁盘占用", value: store.formattedDiskUsage())
                 LabeledContent("本机控制端口", value: "127.0.0.1:\(LinuxSandboxStore.controlPort)")
                 LabeledContent("rootfs 版本", value: "Alpine 3.21 (aarch64)")
             }
