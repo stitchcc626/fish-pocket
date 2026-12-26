@@ -1,0 +1,62 @@
+name: iSH runtime
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      ISH_COMMIT: 3f6384c70eefd1a370f121d3492a5f21f7767df9
+      XCODE_VERSION: latest-stable
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Install meson / ninja / libarchive
+        run: |
+          brew install meson ninja libarchive
+          meson --version && ninja --version
+      - name: Fetch iSH-ARM64 source
+        run: |
+          mkdir -p scripts/ish/ish
+          cd scripts/ish/ish
+          git init -q
+          git remote add origin https://github.com/LeisureLinux/ish-arm64.git
+          git fetch --depth 1 origin "$ISH_COMMIT" || { git fetch --depth 1 origin master; ISH_REF=$(git rev-parse FETCH_HEAD); echo "fallback $ISH_REF"; }
+          git checkout -q "${ISH_REF:-FETCH_HEAD}"
+          git submodule update --init --recursive --depth 1 || true
+          ls
+      - name: Build iSH static libraries
+        run: |
+          cd scripts/ish
+          export PATH="/opt/homebrew/bin:$PATH"
+          bash build_ish.sh
+      - name: Prepare Alpine rootfs
+        run: |
+          cd scripts/ish
+          export PATH="/opt/homebrew/bin:$PATH"
+          bash prepare_alpine_rootfs.sh 3.21
+          cd resources
+          rm -f alpine-rootfs-stored.zip
+          zip -0 -q -r -y alpine-rootfs-stored.zip alpine-rootfs
+          mv alpine-rootfs-stored.zip alpine-rootfs.zip
+      - name: Package artifacts
+        run: |
+          cd scripts/ish
+          tar czf ish-libs.tar.gz libs include resources 2>/dev/null || tar czf ish-libs.tar.gz libs include
+          ls -lh ish-libs.tar.gz resources/alpine-rootfs.zip
+      - name: Upload release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd scripts/ish
+          TAG=ish-runtime-20261226
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "iSH-ARM64 runtime for Fish Pocket" --notes "Static iSH-ARM64 libraries, headers and Alpine rootfs" || true
+          gh release upload "$TAG" ish-libs.tar.gz resources/alpine-rootfs.zip --clobber

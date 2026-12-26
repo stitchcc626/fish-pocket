@@ -1,50 +1,115 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// 「操控手机」（侧边栏的独立入口）：用户自己装的 iCTRL 在不在跑，以及从这里启动、停止它。
-///
-/// iCTRL 是第三方开源 App，靠 XCUITest 在本机提供一个只听 127.0.0.1:8200 的自动化服务，
-/// 智能体通过它点按、输入、读别的 App 的屏幕（用法写在内置 skill 的
-/// `references/phone-control.md`）。这里只做桥：查它的公开状态接口、打开它自己的
-/// `ictrl://start` / `ictrl://stop` 链接。装它、签名、挂开发者镜像都在 iCTRL 和
-/// SideStore 里，本 App 不碰；详细步骤放在官网教程里，页面里只给入口。
+/// 「操控手机」状态中心：Fish Pocket 自研 Runner（WebDriverAgent 路线）的安装、配对、
+/// 本机回环与诊断入口。不再依赖第三方 iCTRL；流程全部收在本页和设置页里。
 struct PhoneControlView: View {
-    @State private var service = PhoneControlService()
+    @State private var service = PhoneControlService.shared
     @AppStorage(PhoneRecorder.enabledKey) private var recording = true
     @Environment(\.scenePhase) private var scenePhase
+    @State private var showWizard = false
 
     var body: some View { statsBody.statsPage("phone-control") }
+
+    private var statusTint: Color {
+        switch service.phase {
+        case .connected: .green
+        case .needsSetup, .needsPairing, .needsDDI: .orange
+        case .failed: .red
+        case .checking, .runnerMissing, .disconnected: .gray
+        }
+    }
 
     @ViewBuilder private var statsBody: some View {
         List {
             Section {
-                LabeledContent {
-                    HStack(spacing: 6) {
-                        Circle().fill(service.state.tint).frame(width: 8, height: 8)
-                        Text(service.state.title)
+                HStack(alignment: .center, spacing: 12) {
+                    ZStack {
+                        Circle().fill(statusTint.opacity(0.16)).frame(width: 40, height: 40)
+                        Image(systemName: service.phase.symbol)
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(statusTint)
                     }
-                    .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Fish Pocket Runner").font(.headline)
+                        Text(service.phase.title).font(.subheadline).foregroundStyle(statusTint)
+                    }
+                    Spacer()
+                    if service.state == .running {
+                        Text("已连接").font(.caption.weight(.semibold))
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(statusTint.opacity(0.14), in: Capsule())
+                            .foregroundStyle(statusTint)
+                    }
+                }
+                .padding(.vertical, 4)
+
+                if service.phase != .connected {
+                    Button {
+                        showWizard = true
+                        Task { await service.beginSetup() }
+                    } label: {
+                        Label(service.currentStepIndex > 0 ? "继续设置（第 \(min(service.currentStepIndex + 1, 5)) 步）" : "开始设置",
+                              systemImage: "wand.and.stars")
+                    }
+                } else {
+                    Button {
+                        Task { await service.sendTestTask() }
+                    } label: {
+                        Label("发送测试任务", systemImage: "paperplane")
+                    }
+                }
+
+                Button {
+                    Task { await service.refresh() }
                 } label: {
-                    Label("iCTRL 服务", systemImage: "hand.tap")
+                    Label("重新检测", systemImage: "arrow.clockwise")
                 }
-                switch service.state {
-                case .running:
-                    Button("停止服务", role: .destructive) { service.stop() }
-                case .stopped:
-                    Button("启动服务") { service.start() }
-                case .notInstalled, .checking:
-                    EmptyView()
-                }
+                .disabled(service.isBusy)
+            } header: {
+                Text("服务状态")
             } footer: {
-                switch service.state {
-                case .running:
-                    Text("智能体现在可以替你点按、输入、读取其他 App 的屏幕。它操作时屏幕会被占用，顶部会显示 iOS 的「Automation Running」提示；同时按住两个音量键也能停止。点「停止服务」后 iCTRL 会发一条通知，长按它并点「停止」才会真的停下。")
-                case .stopped:
-                    Text("启动后智能体才能操作其他 App。如果点了没反应、或 iCTRL 打不开，多半是签名过期了：免费 Apple ID 签的 App 每 7 天要在 SideStore 里刷新一次。")
-                case .notInstalled:
-                    Text("这个功能要先在手机上装好 iCTRL（第三方开源 App，需要开发者模式），本 App 不会替你安装。")
-                case .checking:
-                    EmptyView()
+                Text(service.phase.detail)
+            }
+            .groupedRow()
+
+            Section {
+                capabilityRow("读取屏幕（OCR / 画面树）", icon: "text.viewfinder",
+                              on: service.capabilities.screenReading)
+                capabilityRow("点按、滑动与输入", icon: "hand.tap",
+                              on: service.capabilities.input)
+                capabilityRow("屏幕变化校验与失败重试", icon: "checkmark.shield",
+                              on: service.capabilities.verification)
+            } header: {
+                Text("当前能力")
+            }
+            .groupedRow()
+
+            Section {
+                NavigationLink {
+                    PhoneRunnerDiagnosticsView(service: service)
+                } label: {
+                    LabeledContent {
+                        Text("\(service.logs.count) 条").foregroundStyle(.secondary)
+                    } label: {
+                        Label("诊断与日志", systemImage: "stethoscope")
+                    }
                 }
+                if service.latency != nil {
+                    LabeledContent("本机回环延迟") {
+                        Text(String(format: "%.0f ms", service.latency! * 1000))
+                            .monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+                if let date = service.lastCheckedAt {
+                    LabeledContent("上次检测") {
+                        Text(date, style: .relative).foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("本机回环 · 仅 127.0.0.1")
+            } footer: {
+                Text("Runner 只监听本机回环地址。远程访问默认关闭，可在 设置 → 操控手机 中调整。")
             }
             .groupedRow()
 
@@ -53,47 +118,17 @@ struct PhoneControlView: View {
                     Label("录下操作过程", systemImage: "record.circle")
                 }
             } footer: {
-                Text("智能体操作其他 App 时，把屏幕录下来，放在对话里那一轮的下面，可以倍速回看，也可以分享。录像只存在这台手机上，没有声音。")
+                Text("智能体操作其他 App 时，把屏幕录下来，放在对话里那一轮的下面，可以倍速回看，也可以带 Fish Pocket 外框分享。录像只存在这台手机上，没有声音。")
             }
             .groupedRow()
 
             Section {
-                Link(destination: AppLinks.phoneControlGuide) {
-                    LabeledContent {
-                        Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.tertiary)
-                    } label: {
-                        Label("设置教程", systemImage: "book")
-                    }
-                }
-            } header: {
-                Text("怎么装")
-            } footer: {
-                Text("需要 iOS 17.4 或更高版本，第一次设置要用一次电脑。教程里有常见问题。")
-            }
-            .groupedRow()
-
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("先用本机能力", systemImage: "iphone")
-                        .font(.subheadline.weight(.semibold))
-                    Text("日历、提醒、通讯录、照片这类事，智能体会直接用本机能力去做，又快又准。只有必须点开别的 App 才能完成时，它才会用 iCTRL。")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("截图会发给模型服务商", systemImage: "eye")
-                        .font(.subheadline.weight(.semibold))
-                    Text("智能体看到的其他 App 画面，会随对话发给你选的模型服务商。付款、删除、替你发消息前，它会先问你；密码和验证码由你自己输入。")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("保持「仅本机」", systemImage: "lock")
-                        .font(.subheadline.weight(.semibold))
-                    Text("iCTRL 自带远程访问和近场发现，打开后同一网络里的设备也能请求控制这台手机。用本 App 时不需要它们，建议一直关着。")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
+                infoBlock("先用本机能力", icon: "iphone",
+                          text: "日历、提醒、通讯录、照片这类事，智能体会直接用本机能力去做。只有必须点开别的 App 时，才走 Runner。")
+                infoBlock("截图会发给模型服务商", icon: "eye",
+                          text: "智能体看到的其他 App 画面会随对话发给你选的模型服务商。付款、删除、钱包操作前会先问你；密码和验证码由你自己输入。")
+                infoBlock("随时可以中止", icon: "lock",
+                          text: "操作时顶部会显示状态，灵动岛和锁屏可完成审批，同时按住两个音量键即可中止当前任务。")
             } header: {
                 Text("使用须知")
             }
@@ -103,79 +138,83 @@ struct PhoneControlView: View {
         .navigationTitle("操控手机")
         .navigationBarTitleDisplayMode(.inline)
         .task { await service.refresh() }
-        // 从 iCTRL 回来（启动、停止都会跳过去）时重新查一次。
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await service.refresh() } }
+        }
+        .sheet(isPresented: $showWizard) {
+            PhoneRunnerWizardView(service: service)
+        }
+    }
+
+    @ViewBuilder private func capabilityRow(_ title: String, icon: String, on: Bool) -> some View {
+        HStack {
+            Label(title, systemImage: icon)
+            Spacer()
+            Image(systemName: on ? "checkmark.circle.fill" : "circle.dashed")
+                .foregroundStyle(on ? .green : .secondary)
+        }
+    }
+
+    @ViewBuilder private func infoBlock(_ title: String, icon: String, text: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: icon).font(.subheadline.weight(.semibold))
+            Text(text).font(.footnote).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+extension PhoneControlService.Phase {
+    var title: String {
+        switch self {
+        case .checking: "正在检测"
+        case .runnerMissing: "等待安装 Runner"
+        case .needsSetup(let step): "待完成第 \(min(step + 1, 5)) 步"
+        case .needsPairing: "等待配对"
+        case .needsDDI: "Developer Disk Image 未挂载"
+        case .disconnected: "Runner 未回连"
+        case .connected: "Runner 已连接"
+        case .failed(let why): "检测失败：\(why)"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .checking: "正在通过 127.0.0.1:8200 联系本机 Runner。"
+        case .runnerMissing: "先点「开始设置」，按步骤准备开发者模式、配对文件和 Runner。"
+        case .needsSetup(let step): "点「继续设置」完成第 \(min(step + 1, 5)) 步；每一步都有明确的下一步。"
+        case .needsPairing: "导入配对文件后，Runner 会自动挂载 Developer Disk Image。"
+        case .needsDDI: "配对有效，但 Developer Disk Image 尚未挂载。点「重新检测」或按向导重试。"
+        case .disconnected: "已找到配对文件，但 Runner 尚未回连。确认 Runner 正在运行后重新检测。"
+        case .connected: "本机回环正常。智能体现在可以读取屏幕并执行点按、滑动和输入。"
+        case .failed(let why): "最后一次操作没有成功：\(why)"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .checking: "arrow.triangle.2.circlepath"
+        case .runnerMissing: "shippingbox"
+        case .needsSetup, .needsPairing, .needsDDI: "wrench.and.screwdriver"
+        case .disconnected: "bolt.horizontal.circle"
+        case .connected: "checkmark.circle"
+        case .failed: "exclamationmark.triangle"
         }
     }
 }
 
-@MainActor @Observable
-final class PhoneControlService {
-    enum State: Equatable {
-        case checking, notInstalled, stopped, running
-
-        var title: String {
-            switch self {
-            case .checking: String(localized: "检查中…")
-            case .notInstalled: String(localized: "未安装")
-            case .stopped: String(localized: "未运行")
-            case .running: String(localized: "运行中")
-            }
-        }
-
-        var tint: Color {
-            switch self {
-            case .running: .green
-            case .stopped: .orange
-            case .notInstalled, .checking: .gray
-            }
-        }
+extension PhoneControlService {
+    struct Capabilities {
+        let screenReading: Bool
+        let input: Bool
+        let verification: Bool
     }
 
-    private(set) var state: State = .checking
-
-    /// iCTRL's unauthenticated status endpoint; it answers only on this phone.
-    private static let whoami = URL(string: "http://127.0.0.1:8200/whoami")!
-    private static let probe = URL(string: "ictrl://")!
-
-    func refresh() async {
-        guard UIApplication.shared.canOpenURL(Self.probe) else {
-            state = .notInstalled
-            return
-        }
-        state = await Self.isRunning() ? .running : .stopped
-    }
-
-    /// Opens the runner the same way iCTRL's own 启动服务 does; it hands control back through the callback.
-    func start() {
-        Telemetry.record("phone-control.start")
-        open("ictrl://start?callback=\(DshLink.scheme)://")
-        Task {
-            // The runner needs a few seconds; we are usually back by then.
-            for _ in 0..<10 {
-                try? await Task.sleep(for: .seconds(1))
-                if await Self.isRunning() { state = .running; return }
-            }
-        }
-    }
-
-    /// Any app may ask; iCTRL then asks the user to confirm with a notification.
-    func stop() {
-        Telemetry.record("phone-control.stop")
-        open("ictrl://stop?callback=\(DshLink.scheme)://")
-    }
-
-    private func open(_ link: String) {
-        guard let url = URL(string: link) else { return }
-        UIApplication.shared.open(url)
-    }
-
-    private static func isRunning() async -> Bool {
-        var request = URLRequest(url: whoami, timeoutInterval: 1.5)
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        guard let (_, response) = try? await URLSession.shared.data(for: request),
-              let http = response as? HTTPURLResponse else { return false }
-        return http.statusCode == 200
+    var capabilities: Capabilities {
+        Capabilities(
+            screenReading: allowScreenshot || allowAppLaunch,
+            input: allowTap || allowSwipe || allowInput,
+            verification: true
+        )
     }
 }

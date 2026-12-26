@@ -5,9 +5,9 @@ import SwiftUI
 /// watch afterwards exactly what it did. The recording is the phone's screen as it was:
 /// no cuts, captions or edits; only sharing adds our frame (`PhoneRecordingExport`).
 ///
-/// - Starts when a turn's tool call goes through iCTRL's client (`ictrl_rpc`), stops when
+/// - Starts when a turn's tool call goes through Fish Pocket Runner (`phone_runner` / `runner_rpc`), stops when
 ///   the turn ends, when the app has been back in front for a few seconds, or at a cap.
-/// - The picture is iCTRL's own live stream (fragmented MP4, no sound: XCUITest only
+/// - The picture is the Runner's live screen stream (fragmented MP4, no sound: Runner screen capture
 ///   captures the screen). The app borrows the key the agent's client stored, so it asks
 ///   for nothing the user has not already allowed.
 /// - Files stay on this phone, keyed by session and turn; the conversation shows them under
@@ -64,13 +64,13 @@ final class PhoneRecorder {
         switch event["type"].string {
         case "assistant/message":
             guard current == nil, Self.enabled, let turn = event["data"]["turn"].int else { return }
-            let usesICTRL = event["data"]["message"]["content"].array.contains { part in
+            let usesRunner = event["data"]["message"]["content"].array.contains { part in
                 guard part["type"].string == "tool-call" else { return false }
                 let args = part["arguments"].string
                     ?? (try? JSONEncoder().encode(part["arguments"])).flatMap { String(data: $0, encoding: .utf8) } ?? ""
-                return args.contains("ictrl_rpc")
+                return args.contains("phone_runner") || args.contains("runner_rpc")
             }
-            if usesICTRL { start(session: session, turn: turn, request: request()) }
+            if usesRunner { start(session: session, turn: turn, request: request()) }
         case "turn/end":
             if let current, current.session == session { stop() }
         default:
@@ -108,7 +108,7 @@ final class PhoneRecorder {
         leftApp = UIApplication.shared.applicationState == .background
         Task {
             do {
-                let url = try await ICTRLClient.streamURL(fps: 15)
+                let url = try await PhoneRunnerClient.streamURL(fps: 15)
                 guard current?.session == session, current?.turn == turn else { return }
                 try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
                 let file = Self.directory.appendingPathComponent("\(UUID().uuidString).part.mp4")

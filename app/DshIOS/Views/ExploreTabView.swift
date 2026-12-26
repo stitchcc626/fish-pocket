@@ -15,7 +15,7 @@ struct ExploreTabView: View {
     /// first, the page after (`open`). Put back to false once taken.
     @Binding var settingsRequest: Bool
     var onReviseDeskPet: ((StoredDeskPet.CreationOrigin) -> Void)?
-    @State private var phoneControl = PhoneControlService()
+    @State private var phoneControl = PhoneControlService.shared
     @State private var watch = WatchPairing.current
     @State private var miniApps = MiniAppStore.shared
     /// 设置, 模型设置 and the pages pushed from them wear the settings look, which a page takes from the stack

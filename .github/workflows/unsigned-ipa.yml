@@ -31,7 +31,13 @@ jobs:
 
       - name: Xcode
         run: |
-          sudo xcode-select -s /Applications/Xcode_27.2.app
+          for v in 27.2 27.1 27.0 27; do
+            if [ -d "/Applications/Xcode_${v}.app" ]; then
+              sudo xcode-select -s "/Applications/Xcode_${v}.app"
+              break
+            fi
+          done
+          xcode-select -p
           xcodebuild -version
 
       - name: Cache nodejs-mobile
@@ -102,6 +108,16 @@ jobs:
 
       - name: Assemble engine
         run: scripts/build-engine.sh
+
+      - name: Fetch iSH-ARM64 runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p app/DshIOS/Vendor/ish
+          gh release download ish-runtime-20261226 --repo "$GITHUB_REPOSITORY" -p ish-libs.tar.gz -O /tmp/ish-libs.tar.gz
+          tar -xzf /tmp/ish-libs.tar.gz -C app/DshIOS/Vendor/ish
+          ls -la app/DshIOS/Vendor/ish app/DshIOS/Vendor/ish/libs app/DshIOS/Vendor/ish/resources | head -60
 
       - name: Generate project
         run: |

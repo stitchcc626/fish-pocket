@@ -71,7 +71,7 @@ struct DrawerView: View {
     @State private var remoteHits: [String: String] = [:]
     @State private var remoteMore = false
     @State private var searching = false
-    @State private var phoneControl = PhoneControlService()
+    @State private var phoneControl = PhoneControlService.shared
     @State private var miniApps = MiniAppStore.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var removingWorkspace: Workspace?

@@ -108,6 +108,7 @@ targetTemplates:
         excludes:
           - "MiniApps/MiniAppExamples/**"
           - "KuroWorkshopRenderer/**"
+          - "LinuxSandbox/Vendor/**"
       - path: DshIOS/KuroWorkshopRenderer
         type: folder
         buildPhase: resources
@@ -141,6 +142,10 @@ targetTemplates:
       # ffmpeg and ffprobe for the engine, one thread per run: linked binding `dsh_ffmpeg`.
       # Only the binding: tool.c and the rest of native/ffmpeg go into FFmpeg.framework.
       - path: ../native/ffmpeg/binding.c
+      # iSH-ARM64 runtime: in-process Linux kernel, shell executor and Alpine rootfs (Linux 沙箱).
+      - path: DshIOS/LinuxSandbox/Vendor/ISHShellExecutor.m
+      - path: DshIOS/Vendor/ish/resources/alpine-rootfs.zip
+        buildPhase: resources
     dependencies:
       # First: the app's own libc calls (libgit2) bind to it by link order, as Node's do by its load command.
       - target: DshRoot
@@ -456,7 +461,9 @@ targetTemplates:
         # The icons people can switch to in Settings (DshIOS/Views/AppIconPage.swift); drawn by docs/design/brand (make-icons.py and the make-*-icons.swift scripts).
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIcon-Pink AppIcon-Mint AppIcon-Violet AppIcon-Sticker AppIcon-Geometric AppIcon-Pixel AppIcon-Whale AppIcon-WordPixel AppIcon-WordPoster AppIcon-WordMono
         ENABLE_USER_SCRIPT_SANDBOXING: NO
-        HEADER_SEARCH_PATHS: ["$(SRCROOT)/../vendor/nodejs-mobile/ios/include/node", "$(SRCROOT)/../vendor/libgit2/ios-arm64/include", "$(SRCROOT)/../native/ios-native", "$(SRCROOT)/../native/root", "$(SRCROOT)/../native/aec3/include"]
+        HEADER_SEARCH_PATHS: ["$(SRCROOT)/../vendor/nodejs-mobile/ios/include/node", "$(SRCROOT)/../vendor/libgit2/ios-arm64/include", "$(SRCROOT)/../native/ios-native", "$(SRCROOT)/../native/root", "$(SRCROOT)/../native/aec3/include", "$(SRCROOT)/DshIOS/LinuxSandbox/Vendor", "$(SRCROOT)/DshIOS/Vendor/ish/include", "$(SRCROOT)/DshIOS/Vendor/ish/include/ish"]
+        LIBRARY_SEARCH_PATHS: ["$(inherited)", "$(SRCROOT)/DshIOS/Vendor/ish/libs"]
+        OTHER_LDFLAGS: ["$(inherited)", "-lish", "-lish_emu", "-lfakefs"]
         # Lets SwiftUI read the addon's capability table (DshNativeCapabilities.h).
         SWIFT_OBJC_BRIDGING_HEADER: "$(SRCROOT)/DshIOS/DshIOS-Bridging-Header.h"
         GCC_PREPROCESSOR_DEFINITIONS: ["$(inherited)", "DSH_GIT_LINKED=1", "DSH_IMAGE_LINKED=1", "DSH_IOS_NATIVE_LINKED=1"]
