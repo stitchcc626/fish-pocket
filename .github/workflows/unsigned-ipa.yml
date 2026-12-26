@@ -20,6 +20,8 @@ jobs:
   build:
     runs-on: macos-26
     timeout-minutes: 90
+    env:
+      FISH_POCKET_CONTENT_PRODUCER: fish-pocket-local
     steps:
       - uses: actions/checkout@v5
 
