@@ -109,6 +109,7 @@ targetTemplates:
           - "MiniApps/MiniAppExamples/**"
           - "KuroWorkshopRenderer/**"
           - "LinuxSandbox/Vendor/**"
+          - "Vendor/**"
       - path: DshIOS/KuroWorkshopRenderer
         type: folder
         buildPhase: resources
