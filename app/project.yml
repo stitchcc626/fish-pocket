@@ -464,7 +464,7 @@ targetTemplates:
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         HEADER_SEARCH_PATHS: ["$(SRCROOT)/../vendor/nodejs-mobile/ios/include/node", "$(SRCROOT)/../vendor/libgit2/ios-arm64/include", "$(SRCROOT)/../native/ios-native", "$(SRCROOT)/../native/root", "$(SRCROOT)/../native/aec3/include", "$(SRCROOT)/DshIOS/LinuxSandbox/Vendor", "$(SRCROOT)/DshIOS/Vendor/ish/include", "$(SRCROOT)/DshIOS/Vendor/ish/include/ish"]
         LIBRARY_SEARCH_PATHS: ["$(inherited)", "$(SRCROOT)/DshIOS/Vendor/ish/libs"]
-        OTHER_LDFLAGS: ["$(inherited)", "-lish", "-lish_emu", "-lfakefs"]
+        OTHER_LDFLAGS: ["$(inherited)", "-lish", "-lish_emu", "-lfakefs", "-lsqlite3", "-lz"]
         # Lets SwiftUI read the addon's capability table (DshNativeCapabilities.h).
         SWIFT_OBJC_BRIDGING_HEADER: "$(SRCROOT)/DshIOS/DshIOS-Bridging-Header.h"
         GCC_PREPROCESSOR_DEFINITIONS: ["$(inherited)", "DSH_GIT_LINKED=1", "DSH_IMAGE_LINKED=1", "DSH_IOS_NATIVE_LINKED=1", "ISH_INTERNAL=1", "GUEST_ARM64=1"]
