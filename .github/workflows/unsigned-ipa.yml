@@ -1,0 +1,157 @@
+# Build Fish Pocket for iOS device (arm64, unsigned) and publish the IPA as a
+# workflow artifact + GitHub release asset. Fork CI: used with 全能签/E-Sign.
+name: iOS unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ci/**
+      - feat/**
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: engine/package-lock.json
+
+      - name: Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          xcodebuild -version
+
+      - name: Cache nodejs-mobile
+        id: nodejs-mobile
+        uses: actions/cache@v5
+        with:
+          path: |
+            vendor/nodejs-mobile/ios
+            vendor/nodejs-mobile/rooted
+          key: nodejs-mobile-${{ hashFiles('scripts/fetch-nodejs-mobile.sh', 'scripts/build-nodejs-mobile.sh') }}
+
+      - name: Fetch nodejs-mobile
+        if: steps.nodejs-mobile.outputs.cache-hit != 'true'
+        run: scripts/fetch-nodejs-mobile.sh
+
+      - name: Cache Python
+        id: python
+        uses: actions/cache@v5
+        with:
+          path: |
+            vendor/python/ios
+            vendor/python/rooted
+          key: python-${{ hashFiles('scripts/fetch-python.sh') }}
+
+      - name: Fetch Python
+        if: steps.python.outputs.cache-hit != 'true'
+        run: scripts/fetch-python.sh
+
+      - name: Cache Python packages
+        id: python-packages
+        uses: actions/cache@v5
+        with:
+          path: vendor/python-packages
+          key: python-packages-${{ hashFiles('scripts/fetch-python-packages.sh', 'scripts/build-python-packages.sh', 'scripts/fetch-python.sh') }}
+
+      - name: Fetch Python packages
+        if: steps.python-packages.outputs.cache-hit != 'true'
+        run: scripts/fetch-python-packages.sh
+
+      - name: Check NodeMobile imports
+        run: scripts/check-root-imports.sh
+
+      - name: Cache libgit2
+        id: libgit2
+        uses: actions/cache@v5
+        with:
+          path: |
+            vendor/libgit2/Libgit2.xcframework
+            vendor/libgit2/ios-arm64
+            vendor/libgit2/ios-arm64-simulator
+            vendor/libgit2/macos
+          key: libgit2-${{ runner.os }}-${{ hashFiles('scripts/build-libgit2.sh') }}
+
+      - name: Build libgit2
+        if: steps.libgit2.outputs.cache-hit != 'true'
+        run: scripts/build-libgit2.sh
+
+      - name: Cache FFmpeg
+        id: ffmpeg
+        uses: actions/cache@v5
+        with:
+          path: vendor/ffmpeg/FFmpeg.xcframework
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('scripts/fetch-ffmpeg.sh', 'scripts/build-ffmpeg.sh', 'native/ffmpeg/**') }}
+
+      - name: Fetch FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: scripts/fetch-ffmpeg.sh
+
+      - name: Assemble engine
+        run: scripts/build-engine.sh
+
+      - name: Generate project
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          cd app && xcodegen generate --quiet
+
+      - name: Archive (iOS device, unsigned)
+        working-directory: app
+        run: |
+          set -o pipefail
+          xcodebuild -project DshIOS.xcodeproj -scheme DshIOS \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/DshIOS.xcarchive \
+            -skipPackagePluginValidation \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            archive 2>&1 | tee build/archive.log | tail -n 80
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP=$(find app/build/DshIOS.xcarchive/Products/Applications -maxdepth 1 -name '*.app' | head -n 1)
+          test -d "$APP"
+          NAME=$(basename "$APP" .app)
+          rm -rf app/build/Payload app/build/unsigned
+          mkdir -p app/build/Payload app/build/unsigned
+          cp -R "$APP" app/build/Payload/
+          touch app/build/Payload/"$NAME".app/.fish-pocket-unsigned
+          cd app/build
+          zip -qry "unsigned/FishPocket-unsigned-${GITHUB_SHA::7}.ipa" Payload
+          cd unsigned
+          ls -l
+          shasum -a 256 *.ipa | tee SHA256SUMS.txt
+          B64=$(base64 -i *.ipa | tr -d '\n')
+          echo "IPA_B64=$B64" >> "$GITHUB_ENV"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FishPocket-unsigned-ipa
+          path: app/build/unsigned/
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="unsigned-$(date -u +%Y%m%d-%H%M%S)"
+          gh release create "$TAG" app/build/unsigned/*.ipa app/build/unsigned/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --title "Fish Pocket unsigned IPA $TAG" --notes "Unsigned arm64 IPA built from ${GITHUB_SHA}."
+          echo "RELEASE=$TAG" >> "$GITHUB_ENV"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].url'
