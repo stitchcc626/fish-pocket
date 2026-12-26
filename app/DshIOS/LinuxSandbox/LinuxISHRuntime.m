@@ -1,4 +1,6 @@
+#define ISH_INTERNAL 1
 #import <Foundation/Foundation.h>
+#include <sys/stat.h>
 #import <pthread.h>
 #import "LinuxISHRuntime.h"
 #import "Vendor/ISHShellExecutor.h"
@@ -13,6 +15,7 @@
 #include "fs/real.h"
 #include "fs/tty.h"
 #include "fs/proc.h"
+#include "fs/path.h"
 
 NSString *const ProcessExitedNotification = @"ProcessExitedNotification";
 
@@ -23,11 +26,6 @@ static void fp_ish_exit_hook(struct task *task, int code) {
                                                             object:@(pid)
                                                           userInfo:@{@"pid": @(pid), @"code": @(code)}];
     });
-}
-
-static void fp_ish_die(const char *msg) {
-    NSLog(@"iSH kernel error: %s", msg ?: "(null)");
-    pthread_exit(NULL);
 }
 
 static int fp_ish_booted = 0;
@@ -51,7 +49,6 @@ int FPLinuxISHBoot(const char *rootPath, NSError **error) {
     current->thread = pthread_self();
     fs_register(&procfs);
     fs_register(&devptsfs);
-    die_handler = fp_ish_die;
     exit_hook = fp_ish_exit_hook;
     generic_mknodat(AT_PWD, "/dev/null", S_IFCHR|0666, dev_make(MEM_MAJOR, DEV_NULL_MINOR));
     generic_mknodat(AT_PWD, "/dev/zero", S_IFCHR|0666, dev_make(MEM_MAJOR, DEV_ZERO_MINOR));

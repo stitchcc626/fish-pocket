@@ -462,6 +462,7 @@ targetTemplates:
         # The icons people can switch to in Settings (DshIOS/Views/AppIconPage.swift); drawn by docs/design/brand (make-icons.py and the make-*-icons.swift scripts).
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIcon-Pink AppIcon-Mint AppIcon-Violet AppIcon-Sticker AppIcon-Geometric AppIcon-Pixel AppIcon-Whale AppIcon-WordPixel AppIcon-WordPoster AppIcon-WordMono
         ENABLE_USER_SCRIPT_SANDBOXING: NO
+        GCC_PREPROCESSOR_DEFINITIONS: ["$(inherited)", "ISH_INTERNAL=1", "GUEST_ARM64=1"]
         HEADER_SEARCH_PATHS: ["$(SRCROOT)/../vendor/nodejs-mobile/ios/include/node", "$(SRCROOT)/../vendor/libgit2/ios-arm64/include", "$(SRCROOT)/../native/ios-native", "$(SRCROOT)/../native/root", "$(SRCROOT)/../native/aec3/include", "$(SRCROOT)/DshIOS/LinuxSandbox/Vendor", "$(SRCROOT)/DshIOS/Vendor/ish/include", "$(SRCROOT)/DshIOS/Vendor/ish/include/ish"]
         LIBRARY_SEARCH_PATHS: ["$(inherited)", "$(SRCROOT)/DshIOS/Vendor/ish/libs"]
         OTHER_LDFLAGS: ["$(inherited)", "-lish", "-lish_emu", "-lfakefs"]
