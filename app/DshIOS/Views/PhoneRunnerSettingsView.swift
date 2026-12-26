@@ -49,7 +49,7 @@ struct PhoneRunnerSettingsView: View {
 
             Section("诊断") {
                 NavigationLink {
-                    PhoneRunnerDiagnosticsView()
+                    PhoneRunnerDiagnosticsView(service: service)
                 } label: {
                     Label("诊断日志", systemImage: "doc.text.magnifyingglass")
                 }

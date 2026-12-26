@@ -42,7 +42,7 @@ struct PhoneRunnerDiagnosticsView: View {
             Section("日志") {
                 ForEach(recentLogs) { entry in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.message)
+                        Text(entry.text)
                             .font(.caption.monospaced())
                         Text(entry.date.formatted(date: .omitted, time: .standard))
                             .font(.caption2)
