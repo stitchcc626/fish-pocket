@@ -178,7 +178,7 @@ struct LinuxSandboxSettingsView: View {
         .sheet(isPresented: $showLogs) {
             NavigationStack {
                 ScrollView {
-                    Text(store.logs.map { "\($0.time) \($0.message)" }.joined(separator: "\n"))
+                    Text(store.logs.map(\.line).joined(separator: "\n"))
                         .font(.system(.caption, design: .monospaced))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding()
@@ -208,8 +208,4 @@ struct LinuxSandboxSettingsView: View {
             Text("会停止 iSH 内核并删除已解压的 rootfs；之后可重新启用。")
         }
     }
-}
-
-func copyToPasteboard(_ text: String) {
-    UIPasteboard.general.string = text
 }
