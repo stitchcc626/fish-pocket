@@ -30,7 +30,7 @@ static void fp_ish_exit_hook(struct task *task, int code) {
 
 static int fp_ish_booted = 0;
 
-bool FPLinuxISHIsAvailable(void) { return true; }
+int FPLinuxISHIsAvailable(void) { return 1; }
 
 int FPLinuxISHBoot(const char *rootPath, NSError **error) {
     if (fp_ish_booted) return 0;
