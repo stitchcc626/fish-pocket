@@ -115,7 +115,7 @@ final class LinuxSandboxStore {
         if phase.isReady { return }
         if case .preparing = phase { return }
         if FileManager.default.fileExists(atPath: rootfsDirectory.appendingPathComponent("meta.db").path) {
-            guard FPLinuxISHIsAvailable() else {
+            guard FPLinuxISHIsAvailable() != 0 else {
                 phase = .unavailable("当前构建未链接 iSH-ARM64 运行时")
                 return
             }
@@ -153,7 +153,7 @@ extension LinuxSandboxStore {
         defaults.set(true, forKey: enabledKey)
         phase = .preparing(progress: 0.05, message: "检查运行时")
         log("开始启用 Linux 沙箱")
-        guard FPLinuxISHIsAvailable() else {
+        guard FPLinuxISHIsAvailable() != 0 else {
             let reason = "当前构建未链接 iSH-ARM64 运行时"
             lastError = reason
             phase = .unavailable(reason)
@@ -173,8 +173,8 @@ extension LinuxSandboxStore {
         let rootfs = rootfsDirectory
         let bootResult: NSError? = await Task.detached {
             var error: NSError?
-            let ok = FPLinuxISHBoot(rootfs.appendingPathComponent("data").path, &error)
-            return ok ? nil : (error ?? NSError(domain: "LinuxSandbox", code: 1))
+            let code = FPLinuxISHBoot(rootfs.appendingPathComponent("data").path, &error)
+            return code == 0 ? nil : (error ?? NSError(domain: "LinuxSandbox", code: 1))
         }.value
         if let bootResult {
             lastError = bootResult.localizedDescription
@@ -256,9 +256,7 @@ extension LinuxSandboxStore {
         let cwdValue = cwd
         let envValue = env
         return await Task.detached {
-            guard let result = FPLinuxISHExec(command, cwdValue, envValue, timeout) else {
-                return ExecResult(stdout: "", stderr: "iSH 运行时没有返回结果", exitCode: 127)
-            }
+            let result = FPLinuxISHExec(command, cwdValue, envValue, timeout)
             let stdout = result["stdout"] as? String ?? ""
             let stderr = result["stderr"] as? String ?? ""
             let code = (result["exitCode"] as? NSNumber)?.int32Value ?? 127
