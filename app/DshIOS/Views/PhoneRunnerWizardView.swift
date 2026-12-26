@@ -128,7 +128,7 @@ struct PhoneRunnerWizardView: View {
                 .buttonStyle(.borderedProminent)
                 if let status = service.status {
                     labeledState("DDI", status.ddiMounted == true ? "已挂载" : "未挂载")
-                    labeledState("配对", status.pairing == true ? "有效" : "无效")
+                    labeledState("配对", status.paired == true ? "有效" : "无效")
                 } else {
                     Text("尚未收到 Runner 回报，导入后会自动重试。")
                         .font(.footnote)

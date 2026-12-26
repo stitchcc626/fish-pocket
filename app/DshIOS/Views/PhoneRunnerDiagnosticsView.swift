@@ -6,6 +6,10 @@ struct PhoneRunnerDiagnosticsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
 
+    private var recentLogs: [PhoneControlService.LogEntry] {
+        Array(service.logs.suffix(60).reversed())
+    }
+
     var body: some View {
         List {
             Section("当前状态") {
@@ -36,7 +40,7 @@ struct PhoneRunnerDiagnosticsView: View {
             }
 
             Section("日志") {
-                ForEach(Array(service.logs.suffix(60).reversed())) { entry in
+                ForEach(recentLogs) { entry in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(entry.message)
                             .font(.caption.monospaced())

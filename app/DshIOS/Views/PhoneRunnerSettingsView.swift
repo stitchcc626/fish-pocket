@@ -19,7 +19,7 @@ struct PhoneRunnerSettingsView: View {
 
             Section("配对与修复") {
                 NavigationLink {
-                    PhoneRunnerWizardView()
+                    PhoneRunnerWizardView(service: service)
                 } label: {
                     Label("重新走向导", systemImage: "wrench.and.screwdriver")
                 }
